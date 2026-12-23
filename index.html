@@ -63,6 +63,13 @@ svg.i{width:18px;height:18px;fill:currentColor}
 #pill{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--ph) * 1% + 66px);background:var(--rec);color:#fff;font-weight:700;padding:6px 14px;border-radius:999px;font-variant-numeric:tabular-nums;display:none;align-items:center;gap:8px;font-size:15px}
 #pill::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff}
 #pill.on{display:flex}
+#pill.paused{background:#3a3a3c}
+#pill.paused::before{animation:none;background:#ffd60a}
+#b-pause{display:none}
+#bar.recording #b-zoom{display:none}
+#bar.recording #b-pause{display:flex}
+#b-pause .ico svg{fill:#fff}
+#b-pause.on .ico{background:var(--rec)}
 
 #count{position:absolute;inset:0;display:none;place-items:center;font-size:140px;font-weight:700;color:#fff;text-shadow:0 4px 30px rgba(0,0,0,.6);pointer-events:none}
 #count.on{display:grid}
@@ -167,6 +174,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acc)}
     <button class="side" id="b-script" type="button"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 4h16v2H4zm0 5h16v2H4zm0 5h10v2H4zm12.6 1.4 1.4-1.4 3 3-5 5H13v-3z"/></svg></span>대본</button>
     <button class="side" id="b-guide" type="button" aria-label="촬영 가이드 켜기/끄기"><span class="ico"><svg viewBox="0 0 24 24" style="fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 21c.6-4 3.6-6.5 7.5-6.5s6.9 2.5 7.5 6.5"/></svg></span>가이드</button>
     <button id="recbtn" type="button" aria-label="녹화 시작/정지"><i></i></button>
+    <button class="side" id="b-pause" type="button" aria-label="녹화 일시정지/계속"><span class="ico" id="pz-ico"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></span><span id="pz-lbl">일시정지</span></button>
     <button class="side" id="b-zoom" type="button" aria-label="화각 줌 바꾸기"><span class="ico txt" id="zq">1.0×</span>줌</button>
     <button class="side" id="b-set" type="button"><span class="ico"><svg viewBox="0 0 24 24" style="fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></span>설정</button>
   </nav>
@@ -206,7 +214,11 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acc)}
     <div class="tog"><label for="s-mirrec">저장 영상도 좌우 반전</label><input type="checkbox" id="s-mirrec"></div>
     <small>"저장 영상도 좌우 반전"을 끄면 남들이 보는 방향 그대로 저장돼요. 화면 속 글씨가 뒤집혀 보이면 끄세요.</small>
   </div>
-  <div class="set"><small id="caminfo">카메라가 켜지면 해상도가 여기 표시돼요. · 앱 버전 2026-12-23 · 선 가이드 버전</small></div>
+  <div class="set">
+    <h3>화면이 저절로 확대되거나 얼굴을 따라 움직이면</h3>
+    <small>아이폰의 <b>센터 스테이지</b>가 켜져 있으면 전면 카메라가 얼굴에 맞춰 화면을 확대·이동해요. 앱 화면에서 카메라가 켜진 상태로 <b>제어 센터</b>(오른쪽 위에서 아래로 쓸기)를 열고 <b>비디오 효과</b> › <b>센터 스테이지</b>를 끄세요. 한 번 끄면 이 웹앱에서는 꺼진 상태가 유지돼요.</small>
+  </div>
+  <div class="set"><small id="caminfo">카메라가 켜지면 해상도가 여기 표시돼요. · 앱 버전 2026-12-23 · 일시정지 버전</small></div>
 </div>
 
 <div class="sheet" id="sh-review" role="dialog" aria-label="촬영한 영상">
@@ -251,6 +263,7 @@ const DEF = {speed: 6, size: 32, height: 40, dim: 55, count: 3, align: 'center',
 let S = {...DEF}, scripts = [], cur = '';
 let stream = null, rec = null, chunks = [], blob = null, blobUrl = '', mime = '', recT0 = 0, timer = 0;
 let cv = null, cx = null, drawOn = false, canvasTracks = [], zT = 0;
+let pausedAcc = 0, pauseT = 0;
 let pos = 0, playing = false, last = 0, countTok = 0, wake = null, toastT = 0;
 
 const pr = $('pr'), track = $('track'), cam = $('cam');
@@ -469,11 +482,12 @@ function drawGuide() {
   gf.style.aspectRatio = f.style.aspectRatio; gf.style.height = f.style.height;
   const W = 900, H = f.clientWidth ? Math.round(900 * f.clientHeight / f.clientWidth) : 1600;
   g.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  gf.style.opacity = rec && S.grec === 'faint' ? 0.22 : 1;
+  const live = rec && !pauseT;
+  gf.style.opacity = live && S.grec === 'faint' ? 0.22 : 1;
   gf.classList.toggle('nohandles', S.guide === 'off' || !!rec);
   $('gh-eye').style.top = S.geye + '%';
   $('gh-sho').style.top = S.gsho + '%';
-  if (S.guide === 'off' || (rec && S.grec === 'hide')) { g.innerHTML = ''; return; }
+  if (S.guide === 'off' || (live && S.grec === 'hide')) { g.innerHTML = ''; return; }
   let o = '';
   if (S.ggrid) {
     let l = '';
@@ -646,7 +660,7 @@ function updCamInfo() {
   const w = cam.videoWidth, h = cam.videoHeight;
   const s = stream.getVideoTracks()[0] ? stream.getVideoTracks()[0].getSettings() : {};
   const mic = stream.getAudioTracks().length ? ' · 마이크 켜짐' : ' · 마이크 없음';
-  $('caminfo').textContent = `카메라 화면 ${w || '?'}×${h || '?'} · 카메라 설정 ${s.width || '?'}×${s.height || '?'}${s.frameRate ? ' · ' + Math.round(s.frameRate) + 'fps' : ''}${mic} · 앱 버전 2026-12-23 · 선 가이드 버전`;
+  $('caminfo').textContent = `카메라 화면 ${w || '?'}×${h || '?'} · 카메라 설정 ${s.width || '?'}×${s.height || '?'}${s.frameRate ? ' · ' + Math.round(s.frameRate) + 'fps' : ''}${mic} · 앱 버전 2026-12-23 · 일시정지 버전`;
 }
 async function checkCam() {
   if (!stream || rec || countTok || camBusy || openSheet === 'sh-review') return;
@@ -736,6 +750,21 @@ function setRecUI(state) {
   b.classList.toggle('on', state === 'rec');
   b.classList.toggle('wait', state === 'count');
   $('pill').classList.toggle('on', state === 'rec');
+  $('bar').classList.toggle('recording', state === 'rec');
+  if (state !== 'rec') { $('pill').classList.remove('paused'); $('b-pause').classList.remove('on'); }
+}
+const recElapsed = () => (performance.now() - recT0 - pausedAcc - (pauseT ? performance.now() - pauseT : 0)) / 1000;
+function setPaused(v) {
+  if (!rec || !!pauseT === v) return;
+  try { v ? rec.pause() : rec.resume(); } catch (e) { return toast('이 브라우저는 일시정지를 지원하지 않아요'); }
+  if (v) { pauseT = performance.now(); setPlaying(false); }
+  else { pausedAcc += performance.now() - pauseT; pauseT = 0; if (S.auto) setPlaying(true); }
+  $('pill').classList.toggle('paused', v);
+  $('b-pause').classList.toggle('on', v);
+  $('pz-lbl').textContent = v ? '계속' : '일시정지';
+  $('pz-ico').innerHTML = v ? '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>' : '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+  $('pill').textContent = (v ? '일시정지 ' : '') + fmt(recElapsed());
+  drawGuide();
 }
 async function onRec() {
   if (rec) return stopRec();
@@ -771,9 +800,9 @@ async function onRec() {
   rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   rec.onstop = finishRec;
   rec.start(1000);
-  recT0 = performance.now();
+  recT0 = performance.now(); pausedAcc = 0; pauseT = 0;
   $('pill').textContent = '00:00';
-  timer = setInterval(() => { $('pill').textContent = fmt((performance.now() - recT0) / 1000); }, 250);
+  timer = setInterval(() => { $('pill').textContent = (pauseT ? '일시정지 ' : '') + fmt(recElapsed()); }, 250);
   setRecUI('rec');
   if (S.auto) setPlaying(true);
 }
@@ -784,7 +813,8 @@ function stopRec() {
 }
 function finishRec() {
   const type = (rec && rec.mimeType) || mime || 'video/webm';
-  const dur = (performance.now() - recT0) / 1000;
+  const dur = recElapsed();
+  pauseT = 0;
   rec = null;
   stopCanvas();
   setRecUI('idle');
@@ -809,6 +839,7 @@ function finishRec() {
 }
 const ext = () => blob && /mp4/.test(blob.type) ? 'mp4' : 'webm';
 $('recbtn').onclick = onRec;
+$('b-pause').onclick = () => setPaused(!pauseT);
 $('retake').onclick = () => { $('playback').pause(); $('playback').removeAttribute('src'); if (blobUrl) URL.revokeObjectURL(blobUrl); blob = null; blobUrl = ''; sheet(null); setTimeout(checkCam, 300); };
 let recName = '';
 function videoFile() {
