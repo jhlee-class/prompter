@@ -206,7 +206,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acc)}
     <div class="tog"><label for="s-mirrec">저장 영상도 좌우 반전</label><input type="checkbox" id="s-mirrec"></div>
     <small>"저장 영상도 좌우 반전"을 끄면 남들이 보는 방향 그대로 저장돼요. 화면 속 글씨가 뒤집혀 보이면 끄세요.</small>
   </div>
-  <div class="set"><small id="caminfo">카메라가 켜지면 해상도가 여기 표시돼요.</small></div>
+  <div class="set"><small id="caminfo">카메라가 켜지면 해상도가 여기 표시돼요. · 앱 버전 2026-12-23 · 카메라 유지 버전</small></div>
 </div>
 
 <div class="sheet" id="sh-review" role="dialog" aria-label="촬영한 영상">
@@ -623,6 +623,26 @@ function fitCam() {
   cam.style.width = w + 'px'; cam.style.height = h + 'px';
   cam.style.left = (fw - w) / 2 + 'px'; cam.style.top = (fh - h) / 2 + 'px';
 }
+async function refetchVideo() {
+  const alts = [
+    {facingMode: 'user', width: {ideal: 1080}, height: {ideal: 1920}, aspectRatio: {ideal: 9 / 16}, frameRate: {ideal: 30}},
+    {facingMode: 'user', width: {ideal: 1920}, height: {ideal: 1080}, aspectRatio: {ideal: 16 / 9}, frameRate: {ideal: 30}},
+    {facingMode: 'user', width: {ideal: 720}, height: {ideal: 1280}, frameRate: {ideal: 30}}
+  ];
+  for (const v of alts) {
+    const old = stream.getVideoTracks()[0];
+    if (old) old.stop();
+    let ns;
+    try { ns = await navigator.mediaDevices.getUserMedia({video: v}); } catch (e) { continue; }
+    stream = new MediaStream([...ns.getVideoTracks(), ...stream.getAudioTracks()]);
+    cam.srcObject = stream;
+    try { await cam.play(); } catch (e) {}
+    for (let i = 0; i < 30; i++) { await sleep(60); if (cam.videoWidth && cam.videoHeight) break; }
+    await sleep(150);
+    if (!isSquare() && aspectOk()) return true;
+  }
+  return false;
+}
 let restartLog = [];
 function aspectOk() {
   const w = cam.videoWidth, h = cam.videoHeight;
@@ -633,7 +653,7 @@ function updCamInfo() {
   const w = cam.videoWidth, h = cam.videoHeight;
   const s = stream.getVideoTracks()[0] ? stream.getVideoTracks()[0].getSettings() : {};
   const mic = stream.getAudioTracks().length ? ' · 마이크 켜짐' : ' · 마이크 없음';
-  $('caminfo').textContent = `카메라 ${w || s.width || '?'}×${h || s.height || '?'}${s.frameRate ? ' · ' + Math.round(s.frameRate) + 'fps' : ''}${mic}`;
+  $('caminfo').textContent = `카메라 화면 ${w || '?'}×${h || '?'} · 카메라 설정 ${s.width || '?'}×${s.height || '?'}${s.frameRate ? ' · ' + Math.round(s.frameRate) + 'fps' : ''}${mic} · 앱 버전 2026-12-23 · 카메라 유지 버전`;
 }
 async function checkCam() {
   if (!stream || rec || countTok || camBusy || openSheet === 'sh-review') return;
@@ -686,6 +706,7 @@ async function startCam(quiet) {
   cam.srcObject = stream;
   try { await cam.play(); } catch (e) {}
   for (let i = 0; i < 30 && !cam.videoWidth; i++) await sleep(50);
+  if (isSquare() || !aspectOk()) await refetchVideo();
   {
     const vt = stream.getVideoTracks()[0];
     if (vt && (isSquare() || !aspectOk())) await fixShape(vt);
@@ -727,7 +748,8 @@ async function onRec() {
   if (rec) return stopRec();
   if (countTok) { countTok = 0; $('count').classList.remove('on'); setRecUI('idle'); return; }
   while (camBusy) await sleep(100);
-  if (stream && (!aspectOk() || stream.getVideoTracks()[0].readyState !== 'live')) await restartCam();
+  if (stream && stream.getVideoTracks()[0].readyState !== 'live') await restartCam();
+  else if (stream && (isSquare() || !aspectOk())) await checkCam();
   if (!stream && !(await startCam(false))) return;
   mime = pickMime();
   if (mime === null) return toast('이 브라우저는 녹화를 지원하지 않아요');
@@ -781,7 +803,6 @@ function finishRec() {
   blobUrl = URL.createObjectURL(blob);
   pb.src = blobUrl;
   editInit(dur);
-  stopCam();
   $('retake').textContent = '다시 찍기';
   $('rvlen').textContent = fmt(dur) + ' · ' + (blob.size / 1048576).toFixed(1) + 'MB · ' + ext().toUpperCase();
   const canShare = !!(navigator.canShare && navigator.canShare({files: [videoFile()]}));
@@ -795,7 +816,7 @@ function finishRec() {
 }
 const ext = () => blob && /mp4/.test(blob.type) ? 'mp4' : 'webm';
 $('recbtn').onclick = onRec;
-$('retake').onclick = () => { $('playback').pause(); $('playback').removeAttribute('src'); if (blobUrl) URL.revokeObjectURL(blobUrl); blob = null; blobUrl = ''; sheet(null); restartCam(); };
+$('retake').onclick = () => { $('playback').pause(); $('playback').removeAttribute('src'); if (blobUrl) URL.revokeObjectURL(blobUrl); blob = null; blobUrl = ''; sheet(null); setTimeout(checkCam, 300); };
 let recName = '';
 function videoFile() {
   return new File([blob], recName || ('shortform.' + ext()), {type: blob.type || 'video/' + ext()});
