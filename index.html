@@ -25,6 +25,11 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 #frame,#gframe{position:absolute;top:50%;left:50%;height:min(100%,calc(100vw * 16 / 9));aspect-ratio:9/16;transform:translate(-50%,-50%);overflow:hidden}
 #frame{background:#000;--z:1}
 #gframe{pointer-events:none;transition:opacity .3s}
+.gh{position:absolute;left:0;right:0;height:40px;transform:translateY(-50%);pointer-events:auto;touch-action:none;cursor:ns-resize}
+.gh span{pointer-events:none;position:absolute;left:8px;top:50%;transform:translateY(-50%);background:var(--acc);color:#000;font-weight:700;font-size:14px;padding:9px 14px;border-radius:999px;touch-action:none;cursor:ns-resize;box-shadow:0 2px 10px rgba(0,0,0,.45);white-space:nowrap}
+.gh span::after{content:" ↕"}
+#gh-sho span{background:#6ee7ff}
+#gframe.nohandles .gh{display:none}
 #ph.off ~ #gframe{display:block}#gframe{display:none}
 #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;transform:scale(var(--z));transform-origin:center}
 #cam.mir{transform:scale(calc(var(--z) * -1),var(--z))}
@@ -146,7 +151,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acc)}
     <div id="paused">일시정지 · 탭해서 재생</div>
   </section>
 
-  <div id="gframe"><svg id="guide" aria-hidden="true"></svg></div>
+  <div id="gframe"><svg id="guide" aria-hidden="true"></svg><div class="gh" id="gh-eye" data-k="geye"><span>시선</span></div><div class="gh" id="gh-sho" data-k="gsho"><span>어깨</span></div></div>
 
   <div id="quick">
     <div class="chip solo"><button id="q-top" type="button" aria-label="처음으로"><svg class="i" viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 6v12l-9-6z"/></svg></button></div>
@@ -180,9 +185,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--acc)}
 <div class="sheet" id="sh-set" role="dialog" aria-label="설정">
   <header><h2>설정</h2><button class="btn pri" data-close type="button">완료</button></header>
   <div class="set"><label for="s-zoom">화각 줌 (광각 줄이기) <output id="o-zoom"></output></label><input type="range" id="s-zoom" min="1" max="2" step="0.05"><div class="seg" id="s-zpre"><button type="button" data-v="1">1.0×</button><button type="button" data-v="1.15">1.15×</button><button type="button" data-v="1.3">1.3×</button><button type="button" data-v="1.5">1.5×</button></div><small>전면 카메라가 너무 넓게 나오면 올려주세요. 화면에서 두 손가락으로 벌려도(핀치) 바뀌어요. 저장되는 영상에도 똑같이 적용돼요.</small></div>
-  <div class="set"><label>촬영 가이드</label><div class="seg" id="s-guide"><button type="button" data-v="off">없음</button><button type="button" data-v="sil">실루엣</button><button type="button" data-v="grid">격자</button><button type="button" data-v="both">둘 다</button></div><small>얼굴·어깨 위치를 잡아주는 선이에요. 화면에만 보이고 영상에는 찍히지 않아요.</small></div>
-  <div class="set"><label>가이드 거리 (얼마나 크게 나올지)</label><div class="seg" id="s-gdist"><button type="button" data-v="close">얼굴 위주</button><button type="button" data-v="chest">가슴 위</button><button type="button" data-v="waist">허리 위</button></div></div>
-  <div class="set"><label for="s-geye">눈 높이 <output id="o-geye"></output></label><input type="range" id="s-geye" min="20" max="50" step="1"><small>위에서부터의 위치예요. 숏폼은 보통 위에서 1/3(33%) 근처에 눈이 오면 자연스러워요.</small></div>
+  <div class="set"><label>촬영 가이드</label><div class="seg" id="s-guide"><button type="button" data-v="off">없음</button><button type="button" data-v="lines">선만</button><button type="button" data-v="sil">실루엣 + 선</button></div><div class="tog"><label for="s-ggrid">3분할 격자 같이 보기</label><input type="checkbox" id="s-ggrid"></div><small>시선(노란 선)과 어깨(하늘색 선)를 화면 전체 폭으로 보여줘요. 화면에만 보이고 영상에는 찍히지 않아요.</small></div>
+  <div class="set"><label for="s-geye">시선(눈) 높이 <output id="o-geye"></output></label><input type="range" id="s-geye" min="15" max="60" step="1"><label for="s-gsho">어깨 높이 <output id="o-gsho"></output></label><input type="range" id="s-gsho" min="30" max="92" step="1"><small>위에서부터의 위치예요. 카메라 화면에서 "시선"·"어깨" 손잡이를 위아래로 끌어도 바뀌어요. 두 선 사이가 넓을수록 실루엣(얼굴)이 크게 나와요.</small></div>
   <div class="set">
     <div class="tog"><label for="s-gsafe">숏폼 앱에서 가려지는 영역 표시</label><input type="checkbox" id="s-gsafe"></div>
     <small>릴스·틱톡·쇼츠는 아래쪽(자막·계정 이름)과 오른쪽(좋아요·댓글 버튼)이 가려져요. 얼굴과 중요한 손동작은 그 바깥에 두세요.</small>
@@ -243,7 +247,7 @@ const SAMPLE = `여기에 대본이 나와요.
 글자가 카메라 렌즈 가까이, 화면 위쪽에 있어서 시선이 자연스러워요.
 그럼 좋은 영상 찍으세요!`;
 
-const DEF = {speed: 6, size: 32, height: 40, dim: 55, count: 3, align: 'center', auto: true, rewind: true, mirror: true, mirrec: false, zoom: 1, ratio: '916', guide: 'sil', glast: 'sil', gdist: 'chest', geye: 33, gsafe: false, grec: 'faint'};
+const DEF = {speed: 6, size: 32, height: 40, dim: 55, count: 3, align: 'center', auto: true, rewind: true, mirror: true, mirrec: false, zoom: 1, ratio: '916', guide: 'sil', glast: 'sil', geye: 33, gsho: 58, ggrid: false, gsafe: false, grec: 'faint'};
 let S = {...DEF}, scripts = [], cur = '';
 let stream = null, rec = null, chunks = [], blob = null, blobUrl = '', mime = '', recT0 = 0, timer = 0;
 let cv = null, cx = null, drawOn = false, canvasTracks = [], zT = 0;
@@ -258,7 +262,10 @@ function persist() {
 function load(d) {
   let o = d && d.S ? d : null;
   if (!o) { try { o = JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { o = null; } }
-  if (o) { S = {...DEF, ...o.S}; scripts = Array.isArray(o.scripts) ? o.scripts : []; cur = o.cur || ''; }
+  if (o) { S = {...DEF, ...o.S};
+    if (S.guide === 'grid') { S.guide = 'lines'; S.ggrid = true; } else if (S.guide === 'both') { S.guide = 'sil'; S.ggrid = true; }
+    if (!['lines', 'sil'].includes(S.glast)) S.glast = 'sil';
+    scripts = Array.isArray(o.scripts) ? o.scripts : []; cur = o.cur || ''; }
   if (!scripts.length) scripts = [{id: 's' + Date.now(), text: SAMPLE, sample: true}];
   if (!scripts.find(s => s.id === cur)) cur = scripts[0].id;
 }
@@ -343,8 +350,9 @@ function applySettings() {
   $('o-zoom').textContent = S.zoom.toFixed(2) + '×';
   $('q-speed').textContent = '속도 ' + S.speed;
   $('q-size').textContent = '글자 ' + S.size;
-  for (const k of ['speed', 'size', 'height', 'dim', 'geye']) { $('s-' + k).value = S[k]; }
+  for (const k of ['speed', 'size', 'height', 'dim', 'geye', 'gsho']) { $('s-' + k).value = S[k]; }
   $('o-geye').textContent = S.geye + '%';
+  $('o-gsho').textContent = S.gsho + '%';
   $('zq').textContent = (S.zoom % 1 ? S.zoom.toFixed(2).replace(/0$/, '') : S.zoom.toFixed(1)) + '×';
   $('b-guide').classList.toggle('on', S.guide !== 'off');
   drawGuide();
@@ -352,18 +360,19 @@ function applySettings() {
   $('o-size').textContent = S.size + 'px';
   $('o-height').textContent = S.height + '%';
   $('o-dim').textContent = S.dim + '%';
-  for (const k of ['auto', 'rewind', 'mirror', 'mirrec', 'gsafe']) $('s-' + k).checked = !!S[k];
+  for (const k of ['auto', 'rewind', 'mirror', 'mirrec', 'gsafe', 'ggrid']) $('s-' + k).checked = !!S[k];
   $('s-zpre').querySelectorAll('button').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.v - S.zoom) < 0.001));
-  for (const k of ['count', 'align', 'ratio', 'guide', 'gdist', 'grec']) $('s-' + k).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === String(S[k])));
+  for (const k of ['count', 'align', 'ratio', 'guide', 'grec']) $('s-' + k).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === String(S[k])));
   requestAnimationFrame(layout);
   updEst();
   persist();
 }
-for (const k of ['speed', 'size', 'height', 'dim', 'geye']) $('s-' + k).addEventListener('input', e => { S[k] = +e.target.value; applySettings(); });
-for (const k of ['auto', 'rewind', 'mirror', 'mirrec', 'gsafe']) $('s-' + k).addEventListener('change', e => { S[k] = e.target.checked; applySettings(); });
+for (const k of ['speed', 'size', 'height', 'dim']) $('s-' + k).addEventListener('input', e => { S[k] = +e.target.value; applySettings(); });
+for (const k of ['geye', 'gsho']) $('s-' + k).addEventListener('input', e => { setGuideLine(k, +e.target.value); applySettings(); });
+for (const k of ['auto', 'rewind', 'mirror', 'mirrec', 'gsafe', 'ggrid']) $('s-' + k).addEventListener('change', e => { S[k] = e.target.checked; applySettings(); });
 $('s-zoom').addEventListener('input', e => setZoom(+e.target.value, false));
 $('s-zpre').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setZoom(+b.dataset.v, false); });
-for (const k of ['count', 'align', 'ratio', 'guide', 'gdist', 'grec']) $('s-' + k).addEventListener('click', e => {
+for (const k of ['count', 'align', 'ratio', 'guide', 'grec']) $('s-' + k).addEventListener('click', e => {
   if (k === 'ratio' && rec) return toast('녹화 중에는 비율을 바꿀 수 없어요');
   const b = e.target.closest('button'); if (!b) return;
   S[k] = k === 'count' ? +b.dataset.v : b.dataset.v;
@@ -455,17 +464,20 @@ function toast(m) {
 /* ---------- zoom & frame ---------- */
 /* framing guide: drawn over the preview only, never into the recording */
 function drawGuide() {
-  const g = $('guide'), f = $('frame');
-  const gf = $('gframe'); gf.style.aspectRatio = f.style.aspectRatio; gf.style.height = f.style.height;
+  const g = $('guide'), f = $('frame'), gf = $('gframe');
+  gf.style.aspectRatio = f.style.aspectRatio; gf.style.height = f.style.height;
   const W = 900, H = f.clientWidth ? Math.round(900 * f.clientHeight / f.clientWidth) : 1600;
   g.setAttribute('viewBox', `0 0 ${W} ${H}`);
   gf.style.opacity = rec && S.grec === 'faint' ? 0.22 : 1;
+  gf.classList.toggle('nohandles', S.guide === 'off' || !!rec);
+  $('gh-eye').style.top = S.geye + '%';
+  $('gh-sho').style.top = S.gsho + '%';
   if (S.guide === 'off' || (rec && S.grec === 'hide')) { g.innerHTML = ''; return; }
   let o = '';
-  if (S.guide === 'grid' || S.guide === 'both') {
+  if (S.ggrid) {
     let l = '';
     for (let i = 1; i < 3; i++) l += `<line x1="${W * i / 3}" y1="0" x2="${W * i / 3}" y2="${H}"/><line x1="0" y1="${H * i / 3}" x2="${W}" y2="${H * i / 3}"/>`;
-    o += `<g stroke="#000" stroke-opacity=".25" stroke-width="5">${l}</g><g stroke="#fff" stroke-opacity=".55" stroke-width="2.5">${l}</g>`;
+    o += `<g stroke="#000" stroke-opacity=".25" stroke-width="5">${l}</g><g stroke="#fff" stroke-opacity=".5" stroke-width="2.5">${l}</g>`;
   }
   if (S.gsafe) {
     const sh = 'fill="#ff3b30" fill-opacity=".16" stroke="#ff6b60" stroke-opacity=".8" stroke-width="3" stroke-dasharray="10 8"';
@@ -474,21 +486,44 @@ function drawGuide() {
     o += `<rect x="${W * 0.85}" y="${H * 0.45}" width="${W * 0.15}" height="${H * 0.35}" ${sh}/>`;
     o += `<text x="${W / 2}" y="${H * 0.9}" text-anchor="middle" font-size="34" font-weight="700" fill="#fff" stroke="#000" stroke-width="6" paint-order="stroke" font-family="Noto Sans KR,sans-serif">자막·계정·버튼에 가려지는 곳</text>`;
   }
-  if (S.guide === 'sil' || S.guide === 'both') {
-    const s = {close: 1.45, chest: 1, waist: 0.68}[S.gdist] || 1;
-    const cx = W / 2, eye = H * S.geye / 100;
-    const rx = 118 * s, ry = 150 * s, cy = eye + 18 * s;
-    const nTop = cy + ry * 0.8, y0 = cy + ry + 38 * s;
-    const side = k => `M${cx + k * 56 * s} ${nTop}L${cx + k * 62 * s} ${y0}C${cx + k * 150 * s} ${y0 + 12 * s} ${cx + k * 290 * s} ${y0 + 30 * s} ${cx + k * 335 * s} ${y0 + 130 * s}L${cx + k * 372 * s} ${H + 40}`;
+  const ye = H * S.geye / 100, ys = H * S.gsho / 100, cx = W / 2;
+  if (S.guide === 'sil') {
+    // head and shoulders sized from the two lines: eyes sit 45% down the head, shoulders just under the chin
+    const hh = (ys - ye) / 0.9, ry = hh / 2, rx = 0.38 * hh, cy = ye - 0.45 * hh + ry, chin = ye + 0.55 * hh;
+    const side = k => `M${cx + k * 0.17 * hh} ${chin - 0.06 * hh}L${cx + k * 0.2 * hh} ${ys}C${cx + k * 0.5 * hh} ${ys + 0.02 * hh} ${cx + k * 0.85 * hh} ${ys + 0.06 * hh} ${cx + k * 0.98 * hh} ${ys + 0.32 * hh}L${cx + k * 1.06 * hh} ${H + 40}`;
     const shape = `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/><path d="${side(-1)}${side(1)}"/>`;
-    o += `<g fill="none" stroke="#000" stroke-opacity=".35" stroke-width="10">${shape}</g>`;
-    o += `<g fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="5" stroke-dasharray="20 12" stroke-linecap="round">${shape}</g>`;
-    const ex = rx * 1.6;
-    o += `<line x1="${cx - ex}" y1="${eye}" x2="${cx + ex}" y2="${eye}" stroke="#ffd60a" stroke-width="4" stroke-dasharray="8 10" stroke-linecap="round"/>`;
-    o += `<text x="${Math.min(W - 10, cx + ex + 12)}" y="${eye + 11}" font-size="36" font-weight="700" fill="#ffd60a" stroke="#000" stroke-width="6" paint-order="stroke" font-family="Noto Sans KR,sans-serif" text-anchor="${cx + ex + 130 > W ? 'end' : 'start'}">눈</text>`;
+    o += `<g fill="none" stroke="#000" stroke-opacity=".35" stroke-width="11">${shape}</g>`;
+    o += `<g fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="6" stroke-dasharray="22 14" stroke-linecap="round">${shape}</g>`;
   }
+  const line = (y, col) => `<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#000" stroke-opacity=".35" stroke-width="9"/><line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="${col}" stroke-width="4.5" stroke-dasharray="18 12"/>`;
+  o += line(ye, '#ffd60a') + line(ys, '#6ee7ff');
   g.innerHTML = o;
 }
+function setGuideLine(k, v) {
+  if (k === 'geye') {
+    S.geye = Math.max(15, Math.min(60, Math.round(v)));
+    if (S.gsho < S.geye + 8) S.gsho = Math.min(92, S.geye + 8);
+  } else {
+    S.gsho = Math.max(30, Math.min(92, Math.round(v)));
+    if (S.gsho < S.geye + 8) S.geye = Math.max(15, S.gsho - 8);
+  }
+  $('o-geye').textContent = S.geye + '%';
+  $('o-gsho').textContent = S.gsho + '%';
+  drawGuide();
+}
+document.querySelectorAll('.gh').forEach(sp => {
+  const k = sp.dataset.k;
+  let on = false;
+  sp.addEventListener('pointerdown', e => { on = true; e.stopPropagation(); e.preventDefault(); try { sp.setPointerCapture(e.pointerId); } catch (x) {} });
+  sp.addEventListener('pointermove', e => {
+    if (!on) return;
+    const r = $('gframe').getBoundingClientRect();
+    setGuideLine(k, (e.clientY - r.top) / r.height * 100);
+  });
+  const end = () => { if (on) { on = false; applySettings(); } };
+  sp.addEventListener('pointerup', end);
+  sp.addEventListener('pointercancel', end);
+});
 function applyFrame() {
   const f = $('frame');
   requestAnimationFrame(drawGuide);
