@@ -31,7 +31,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-vis
 #gh-sho span{background:#6ee7ff}
 #gframe.nohandles .gh{display:none}
 #ph.off ~ #gframe{display:block}#gframe{display:none}
-#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;transform:scale(var(--z));transform-origin:center}
+#cam{position:absolute;left:0;top:0;width:100%;height:100%;max-width:none;object-fit:cover;background:#000;transform:scale(var(--z));transform-origin:center}
 #cam.mir{transform:scale(calc(var(--z) * -1),var(--z))}
 #zlabel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.6);color:var(--acc);font-weight:700;font-size:22px;padding:8px 16px;border-radius:999px;opacity:0;transition:opacity .2s;pointer-events:none;font-variant-numeric:tabular-nums}
 #zlabel.on{opacity:1}
@@ -599,6 +599,31 @@ async function restartCam() {
   camBusy = true;
   try { stopCam(); await startCam(true); } finally { camBusy = false; }
 }
+/* a phone held upright should deliver a tall (portrait) picture; square or landscape means iOS picked a cropped format */
+const isSquare = () => { const w = cam.videoWidth, h = cam.videoHeight; return !!w && w / h > 0.8; };
+async function fixShape(vt) {
+  const tries = [
+    {width: {ideal: 1080}, height: {ideal: 1920}, aspectRatio: {ideal: 9 / 16}},
+    {width: {ideal: 1920}, height: {ideal: 1080}, aspectRatio: {ideal: 16 / 9}},
+    {width: {exact: 1080}, height: {exact: 1920}},
+    {width: {exact: 1920}, height: {exact: 1080}},
+    {width: {ideal: 1280}, height: {ideal: 720}}
+  ];
+  for (const c of tries) {
+    try { await vt.applyConstraints({...c, frameRate: {ideal: 30}}); } catch (e) { continue; }
+    for (let i = 0; i < 12; i++) { await sleep(80); if (!isSquare() && aspectOk()) return true; }
+  }
+  return !isSquare();
+}
+/* size the preview by hand so it always covers the 9:16 frame: iOS can stop honoring object-fit when the stream changes size */
+function fitCam() {
+  const f = $('frame'), fw = f.clientWidth, fh = f.clientHeight, vw = cam.videoWidth, vh = cam.videoHeight;
+  if (!fw || !fh || !vw || !vh) { cam.style.width = cam.style.height = cam.style.left = cam.style.top = ''; return; }
+  const k = Math.max(fw / vw, fh / vh), w = vw * k, h = vh * k;
+  cam.style.width = w + 'px'; cam.style.height = h + 'px';
+  cam.style.left = (fw - w) / 2 + 'px'; cam.style.top = (fh - h) / 2 + 'px';
+}
+let restartLog = [];
 function aspectOk() {
   const w = cam.videoWidth, h = cam.videoHeight;
   return !w || !camCfg || Math.abs(w / h - camCfg) < 0.03;
@@ -612,23 +637,32 @@ function updCamInfo() {
 }
 async function checkCam() {
   if (!stream || rec || countTok || camBusy || openSheet === 'sh-review') return;
+  fitCam();
   const t = stream.getVideoTracks()[0];
-  if (!t || t.readyState !== 'live' || !aspectOk()) {
-    toast('카메라 화면이 바뀌어서 다시 맞추는 중…');
-    await restartCam();
-  }
+  if (t && t.readyState === 'live' && !t.muted && !isSquare() && aspectOk()) return;
+  camBusy = true;
+  let ok = false;
+  try { if (t && t.readyState === 'live') ok = await fixShape(t) && aspectOk(); } finally { camBusy = false; }
+  if (ok) { fitCam(); return; }
+  const now = Date.now();
+  restartLog = restartLog.filter(x => now - x < 20000);
+  if (restartLog.length >= 2) return;
+  restartLog.push(now);
+  toast('카메라 화면을 다시 맞추는 중…');
+  await restartCam();
 }
 function flashZoom() {
   const l = $('zlabel'); l.textContent = S.zoom.toFixed(2) + '×'; l.classList.add('on');
   clearTimeout(zT); zT = setTimeout(() => l.classList.remove('on'), 1200);
 }
-cam.addEventListener('resize', () => { updCamInfo(); clearTimeout(healT); healT = setTimeout(checkCam, 600); });
+cam.addEventListener('resize', () => { fitCam(); updCamInfo(); clearTimeout(healT); healT = setTimeout(checkCam, 500); });
+cam.addEventListener('loadedmetadata', fitCam);
 async function startCam(quiet) {
   const msg = $('phmsg');
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     msg.className = 'err'; msg.textContent = (location.protocol === 'https:' || location.hostname === 'localhost' ? '이 브라우저는 카메라를 지원하지 않아요. Safari나 Chrome으로 열어주세요.' : '카메라는 https:// 주소에서만 켜져요. 인터넷에 올린 주소로 열어주세요.'); return false;
   }
-  const video = {facingMode: 'user', width: {ideal: 1440}, height: {ideal: 2560}, frameRate: {ideal: 30}};
+  const video = {facingMode: 'user', width: {ideal: 1080}, height: {ideal: 1920}, frameRate: {ideal: 30}};
   msg.className = ''; msg.textContent = '카메라를 켜는 중…';
   let noMic = false;
   try {
@@ -654,13 +688,10 @@ async function startCam(quiet) {
   for (let i = 0; i < 30 && !cam.videoWidth; i++) await sleep(50);
   {
     const vt = stream.getVideoTracks()[0];
-    const w = cam.videoWidth, h = cam.videoHeight;
-    if (!camCfg && w && Math.abs(w / h - 1) > 0.05) camCfg = w / h;
-    else if (w && (camCfg ? !aspectOk() : Math.abs(w / h - 1) <= 0.05)) {
-      try { await vt.applyConstraints(video); } catch (e) {}
-      await sleep(400);
-      if (!camCfg && cam.videoWidth && Math.abs(cam.videoWidth / cam.videoHeight - 1) > 0.05) camCfg = cam.videoWidth / cam.videoHeight;
-    }
+    if (vt && (isSquare() || !aspectOk())) await fixShape(vt);
+    if (!camCfg && cam.videoWidth && !isSquare()) camCfg = cam.videoWidth / cam.videoHeight;
+    fitCam();
+    if (vt) vt.addEventListener('unmute', () => setTimeout(checkCam, 300));
     if (vt) vt.addEventListener('ended', () => { if (!rec && stream && stream.getVideoTracks()[0] === vt) restartCam(); });
   }
   $('ph').classList.add('off');
@@ -675,7 +706,7 @@ $('start').onclick = () => startCam(false);
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'visible' && stream && !wake) { try { wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
   if (document.visibilityState === 'hidden') wake = null;
-  if (document.visibilityState === 'visible' && stream) setTimeout(checkCam, 500);
+  if (document.visibilityState === 'visible' && stream) { setTimeout(checkCam, 400); setTimeout(checkCam, 1500); }
 });
 
 /* ---------- recording ---------- */
@@ -1021,7 +1052,8 @@ function start() {
   setPlaying(false);
   requestAnimationFrame(tick);
   new ResizeObserver(layout).observe(pr);
-  new ResizeObserver(() => drawGuide()).observe($('frame'));
+  new ResizeObserver(() => { drawGuide(); fitCam(); }).observe($('frame'));
+  addEventListener('pageshow', () => { if (stream) setTimeout(checkCam, 400); });
 }
 start();
 }
